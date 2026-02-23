@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Trading Journal PRO</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+body{
+background:#0b1120;
+color:white;
+font-family:Segoe UI;
+margin:0;
+padding:20px;
+}
+h1{text-align:center;color:#38bdf8;}
+.card{
+background:#020617;
+border:1px solid #1e293b;
+border-radius:12px;
+padding:18px;
+margin-bottom:20px;
+}
+input,select{
+background:#020617;
+border:1px solid #334155;
+color:white;
+padding:8px;
+margin:5px;
+border-radius:6px;
+}
+button{
+background:#2563eb;
+border:none;
+padding:8px 14px;
+color:white;
+border-radius:6px;
+cursor:pointer;
+}
+table{width:100%;border-collapse:collapse;}
+th,td{
+padding:10px;
+border-bottom:1px solid #1e293b;
+text-align:center;
+}
+.profit{color:#22c55e;font-weight:bold;}
+.loss{color:#ef4444;font-weight:bold;}
+.stats{
+display:grid;
+grid-template-columns:repeat(7,1fr);
+gap:12px;
+margin-bottom:20px;
+}
+.stat{
+background:#020617;
+padding:15px;
+border-radius:10px;
+text-align:center;
+}
+.equityProfit{color:#22c55e;font-weight:bold;}
+.equityLoss{color:#ef4444;font-weight:bold;}
+.chartBox{
+max-width:900px;
+margin:auto;
+}
+canvas{
+background:#020617;
+border-radius:10px;
+padding:10px;
+max-height:380px;
+}
+.chartTitle{
+text-align:center;
+margin-bottom:10px;
+color:#38bdf8;
+font-weight:600;
+}
+</style>
+</head>
+<body>
+
+<!-- ===== LOGIN CARD ===== -->
+<div id="loginCard" class="card" style="max-width:400px;margin:auto;text-align:center;">
+<h2 style="color:#38bdf8;">Enter Your Wife Name</h2>
+<input id="loginPass" type="password" placeholder="Enter your wife name">
+<br>
+<button onclick="checkPassword()">Submit</button>
+<p id="loginMsg" style="color:#ef4444;"></p>
+</div>
+
+<!-- ===== DASHBOARD ===== -->
+<div id="dashboardContent" style="display:none;">
+
+<h1>📊 Trading Journal Dashboard</h1>
+
+<div class="card">
+<select id="side">
+<option>BUY</option>
+<option>SELL</option>
+</select>
+<select id="currency"></select>
+<input id="entry" placeholder="Entry">
+<input id="exit" placeholder="Exit">
+<input id="lot" placeholder="Lot">
+<select id="reason"></select>
+<select id="improve"></select>
+<button onclick="addTrade()">Add Trade</button>
+</div>
+
+<div class="stats">
+<div class="stat">Trades<br><span id="tTrades">0</span></div>
+<div class="stat">Profit<br><span id="tProfit" class="profit">0</span></div>
+<div class="stat">Loss<br><span id="tLoss" class="loss">0</span></div>
+<div class="stat">Win Rate<br><span id="winRate">0%</span></div>
+<div class="stat">Equity<br><span id="equityVal">0</span></div>
+<div class="stat">Win Streak<br><span id="winStreak">0</span></div>
+<div class="stat">Loss Streak<br><span id="lossStreak">0</span></div>
+<div class="stat">AI Mistake Detector<br><span id="aiDetector">✅</span></div>
+</div>
+
+<div class="card">
+<table>
+<thead>
+<tr>
+<th>Date & Time</th>
+<th>Side</th>
+<th>Currency</th>
+<th>Entry</th>
+<th>Exit</th>
+<th>Points</th>
+<th>Lot</th>
+<th>P/L</th>
+<th>Reason</th>
+<th>Improve</th>
+<th>Remove</th>
+</tr>
+</thead>
+<tbody id="tbody"></tbody>
+</table>
+</div>
+
+<div class="card chartBox">
+<div class="chartTitle">Daily Profit / Loss</div>
+<canvas id="bar"></canvas>
+</div>
+
+<div class="card chartBox">
+<div class="chartTitle">Profit vs Loss</div>
+<canvas id="pie"></canvas>
+</div>
+
+<div class="card chartBox">
+<div class="chartTitle">Equity Growth</div>
+<canvas id="growth"></canvas>
+</div>
+
+<script>
+/* ===== PASSWORD CHECK ===== */
+function checkPassword(){
+  const pass = document.getElementById("loginPass").value;
+  if(pass === "Sakshi"){
+    document.getElementById("loginCard").style.display="none";
+    document.getElementById("dashboardContent").style.display="block";
+  } else {
+    document.getElementById("loginMsg").innerText="Incorrect Password!";
+  }
+}
+
+/* ===== DASHBOARD LOGIC ===== */
+const STORAGE_KEY="journalTrades";
+const currencyPoints={BTC:1,ETH:0.1,SOL:0.01,BNB:0.1,XRP:0.01,ADA:0.01,DOGE:0.001,MATIC:0.01,LTC:0.1};
+Object.keys(currencyPoints).forEach(c=>currency.innerHTML+=`<option>${c}</option>`);
+
+["Breakout","Trend Follow","Support","Resistance","Reversal","Momentum","Liquidity Grab","RSI","EMA","Pattern","Retest","Swing","Volume","Fake Break","Scalp","Structure","Trend Continuation","High Volatility","Low Volatility","Channel","Break & Retest"]
+.forEach(r=>reason.innerHTML+=`<option>${r}</option>`);
+
+["Better SL","Patience","Avoid Overtrade","Follow Plan","RR Improve","Discipline","Entry Timing","Risk Control","Position Size","Time Management","Review Charts","Market Sentiment","Volatility Check","Stop Loss Adjust","Profit Booking","Trend Analysis","Trade Notes","News Awareness","Liquidity Check","Exit Strategy"]
+.forEach(i=>improve.innerHTML+=`<option>${i}</option>`);
+
+let trades=JSON.parse(localStorage.getItem(STORAGE_KEY))||[];
+
+/* ===== CHARTS ===== */
+const barChart=new Chart(bar,{type:'bar',data:{labels:[],datasets:[{data:[],backgroundColor:[]}]},options:{plugins:{legend:{display:false}}}});
+const pieChart=new Chart(pie,{type:'pie',data:{labels:["Profit","Loss"],datasets:[{data:[0,0],backgroundColor:["#22c55e","#ef4444"]}]}});
+
+const growthChart=new Chart(growth,{
+type:'line',
+data:{labels:[],datasets:[{data:[],fill:false,borderWidth:3,tension:0.35,segment:{borderColor:ctx=>ctx.p1.parsed.y>=ctx.p0.parsed.y?"#22c55e":"#ef4444"},pointBackgroundColor:"#ffffff",pointRadius:4}]}});
+
+/* ===== AI MISTAKE DETECTOR ===== */
+function checkAIMistakes(trade){
+  let msg="✅"; // default OK
+
+  // Example rules
+  if(trade.lot>10) msg="⚠";           // High lot
+  if(trade.pl < -50) msg="❌";          // High loss
+  if(trade.side==="BUY" && trade.entry>trade.exit) msg="⚠"; // Bad entry
+  if(trade.side==="SELL" && trade.entry<trade.exit) msg="⚠"; // Bad entry
+  return msg;
+}
+
+/* ===== FUNCTIONS ===== */
+function saveData(){localStorage.setItem(STORAGE_KEY,JSON.stringify(trades));}
+
+function addTrade(){
+  let s=side.value,c=currency.value,e=+entry.value,x=+exit.value,l=+lot.value;
+  if(!e||!x||!l)return;
+  let pts=(s==="BUY")?(x-e):(e-x),pl=pts*l*currencyPoints[c];
+
+  let trade={date:new Date().toLocaleString(),side:s,cur:c,entry:e,exit:x,points:pts,lot:l,pl,reason:reason.value,improve:improve.value};
+  trades.push(trade);
+  saveData();
+  render();
+  entry.value="";exit.value="";lot.value="";
+}
+
+function removeTrade(i){
+  trades.splice(i,1);
+  saveData();
+  render();
+}
+
+function render(){
+  tbody.innerHTML="";
+  let profit=0,loss=0,win=0;
+  trades.forEach((t,i)=>{
+    if(t.pl>=0){profit+=t.pl;win++;} else loss+=Math.abs(t.pl);
+    tbody.innerHTML+=`<tr><td>${t.date}</td><td>${t.side}</td><td>${t.cur}</td><td>${t.entry}</td><td>${t.exit}</td><td>${t.points.toFixed(2)}</td><td>${t.lot}</td><td class="${t.pl>=0?'profit':'loss'}">${t.pl.toFixed(2)}</td><td>${t.reason}</td><td>${t.improve}</td><td><button onclick="removeTrade(${i})">X</button></td></tr>`;
+  });
+
+  tTrades.innerText=trades.length;
+  tProfit.innerText=profit.toFixed(2);
+  tLoss.innerText=loss.toFixed(2);
+  winRate.innerText=trades.length?((win/trades.length)*100).toFixed(1)+"%":"0%";
+
+  // Equity
+  let equity=profit-loss;
+  equityVal.innerText=equity.toFixed(2);
+  equityVal.className=equity>=0?"equityProfit":"equityLoss";
+
+  // Win/Loss Streak
+  let w=0,l=0,maxW=0,maxL=0;
+  trades.forEach(t=>{if(t.pl>0){w++;l=0;}else{l++;w=0;}if(w>maxW)maxW=w;if(l>maxL)maxL=l;});
+  winStreak.innerText=maxW;
+  lossStreak.innerText=maxL;
+
+  // AI Detector - check last trade
+  if(trades.length>0){
+    aiDetector.innerText = checkAIMistakes(trades[trades.length-1]);
+  } else aiDetector.innerText="✅";
+
+  // Charts
+  barChart.data.labels=trades.map(t=>t.date);
+  barChart.data.datasets[0].data=trades.map(t=>t.pl);
+  barChart.data.datasets[0].backgroundColor=trades.map(t=>t.pl>=0?"#22c55e":"#ef4444");
+  barChart.update();
+
+  pieChart.data.datasets[0].data=[profit,loss];
+  pieChart.update();
+
+  let bal=0,g=[];
+  trades.forEach(t=>{bal+=t.pl;g.push(bal);});
+  growthChart.data.labels=trades.map(t=>t.date);
+  growthChart.data.datasets[0].data=g;
+  growthChart.update();
+}
+
+render();
+</script>
+</body>
+</html>
